@@ -15,6 +15,7 @@ namespace WirelessADBManagerVSExtension
         private readonly VisualStudioExtensibility _extensibility;
         private readonly WirelessAdbManagerService _wirelessAdbManagerService;
         private readonly AdbService _adbService;
+        private WirelessADBManagerToolWindowData? _dataContext;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="WirelessADBManagerToolWindow" /> class.
@@ -46,7 +47,24 @@ namespace WirelessADBManagerVSExtension
         /// <inheritdoc />
         public override Task<IRemoteUserControl> GetContentAsync(CancellationToken cancellationToken)
         {
-            return Task.FromResult<IRemoteUserControl>(new WirelessADBManagerToolWindowContent(new WirelessADBManagerToolWindowData(_wirelessAdbManagerService, _extensibility)));
+            _dataContext = new WirelessADBManagerToolWindowData(_wirelessAdbManagerService, _extensibility);
+            return Task.FromResult<IRemoteUserControl>(new WirelessADBManagerToolWindowContent(_dataContext));
+        }
+
+        /// <inheritdoc />
+        public override Task OnShowAsync(CancellationToken cancellationToken)
+        {
+            // Rediscover from scratch whenever the window becomes visible again.
+            _dataContext?.Resume();
+            return Task.CompletedTask;
+        }
+
+        /// <inheritdoc />
+        public override Task OnHideAsync(CancellationToken cancellationToken)
+        {
+            // Nothing is tracked or polled while the window isn't visible.
+            _dataContext?.Pause();
+            return Task.CompletedTask;
         }
 
         /// <inheritdoc />

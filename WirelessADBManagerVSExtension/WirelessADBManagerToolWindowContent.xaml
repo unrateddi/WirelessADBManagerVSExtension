@@ -17,6 +17,7 @@
 			<Setter Property="Foreground" Value="{DynamicResource {x:Static styles:VsBrushes.WindowTextKey}}" />
 		</Style>
 		<Style BasedOn="{StaticResource {x:Static styles:VsResourceKeys.ThemedDialogListViewStyleKey}}" TargetType="ListView" />
+		<BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
 	</DataTemplate.Resources>
 
 	<Grid Margin="50">
@@ -58,12 +59,13 @@
 				ItemsSource="{Binding Devices}">
 				<ListView.ItemTemplate>
 					<DataTemplate DataType="models:DeviceInfo">
-						<Grid Margin="5">
+						<Grid Margin="5" Opacity="{Binding RowOpacity}">
 							<Grid.ColumnDefinitions>
 								<ColumnDefinition Width="1*" />
 								<ColumnDefinition Width="2*" />
 								<ColumnDefinition Width="2*" />
 								<ColumnDefinition Width="2*" />
+								<ColumnDefinition Width="Auto" />
 							</Grid.ColumnDefinitions>
 							<Grid.RowDefinitions>
 								<RowDefinition Height="Auto" />
@@ -97,7 +99,21 @@
 								Command="{Binding ActionCommand}"
 								CommandParameter="{Binding .}"
 								Content="{Binding StateText}"
-								IsEnabled="{Binding IsActionEnabled}" />
+								IsEnabled="{Binding IsActionEnabled}"
+								ToolTip="{Binding ActionTooltip}"
+								ToolTipService.ShowOnDisabled="True" />
+							<Button
+								Grid.Row="0"
+								Grid.Column="4"
+								Margin="6,0,0,0"
+								Padding="10"
+								VerticalAlignment="Center"
+								Command="{Binding SecondaryActionCommand}"
+								CommandParameter="{Binding .}"
+								Content="Turn off"
+								IsEnabled="{Binding IsSecondaryActionEnabled}"
+								ToolTip="Turn off wireless ADB on this device (switches it back to USB-only mode)."
+								Visibility="{Binding IsSecondaryActionVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
 						</Grid>
 					</DataTemplate>
 				</ListView.ItemTemplate>

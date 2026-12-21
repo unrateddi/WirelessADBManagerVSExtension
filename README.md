@@ -33,7 +33,11 @@ Wireless ADB Manager is a Visual Studio extension that helps you pair, connect a
 
 - **Know at a glance whether wireless ADB is already on** for any USB-connected device
 
-- **Turn off wireless ADB** from the USB device row when you no longer need it, or be prompted automatically when disconnecting a device you switched to wireless — saving battery on the device
+- **Connect wirelessly** to a USB-connected device whose wireless ADB is already on, without turning it off and on again
+
+- **Turn off wireless ADB** from the USB device row when you no longer need it, or be prompted automatically when disconnecting a device connected through wireless ADB — saving battery on the device
+
+- **Keep track of every device you've seen** — devices that drop off the network stay in the list, greyed out as *Offline*, and come back as soon as they reappear
 
 ## Get it here!
 
@@ -57,18 +61,20 @@ If your Android device is connected via USB with **Developer Options** and **USB
 2. Enable TCP/IP mode on the device via `adb tcpip`
 3. Connect to the device wirelessly
 
-Once switched, the row transitions to a wireless entry with the device ready to use. If wireless ADB was already enabled on the device before you plugged in the USB cable, a **"Turn off wireless ADB"** button is shown next to the USB row so you can disable it without a terminal.
+Once switched, the device also gets its own wireless entry, ready to use. The USB row stays in the list (the cable is still plugged in) and shows **"Wireless on"** while the wireless connection is up; disconnect or turn off wireless ADB from the wireless entry.
+
+If wireless ADB is already on but the device isn't connected wirelessly (for example, it was left on from an earlier session), the USB row offers **"Connect wirelessly"** to connect straight away, plus a **"Turn off"** button to disable wireless ADB instead.
 
 #### Turn off wireless ADB
 
 There are two ways to turn off wireless ADB on a device (switches adbd back to USB-only mode, equivalent to `adb usb`):
 
-- **From the USB device row** — if the device has wireless ADB on while the USB cable is connected, a "Turn off wireless ADB" button appears directly in the list
-- **On disconnect** — when you disconnect a device that was switched to wireless by this extension, a prompt asks *"Would you like to turn off wireless ADB on the device?"* so you can disable it in one step to save battery
+- **From the USB device row** — if the device has wireless ADB on but isn't connected wirelessly, a "Turn off" button appears next to "Connect wirelessly"
+- **On disconnect** — when you disconnect a device connected through wireless ADB (`adb tcpip`), a prompt asks *"Would you like to turn off wireless ADB on the device?"* so you can disable it in one step to save battery
 
 #### Pair and connect with QR code
 
-The extension automatically displays a QR code ready to scan. On the Android device, go to **Developer Settings → Wireless Debugging** and tap **"Pair device with QR code"**. Scan the QR code shown by the extension. After pairing completes the device will connect automatically and appear as a target in Visual Studio.
+The extension automatically displays a QR code ready to scan. On the Android device, go to **Developer Settings → Wireless Debugging** and tap **"Pair device with QR code"**. Scan the QR code shown by the extension. After pairing completes the device will connect automatically and appear as a target in Visual Studio. If pairing fails (most often because the network blocks the connection: firewall or AP/client isolation), the extension explains why and the device shows **"Not Paired"** until you scan again or use a pairing code.
 
 #### Pair and connect with pairing code
 
@@ -76,7 +82,13 @@ In **Wireless Debugging** on the Android device tap **"Pair device with pairing 
 
 #### Connect to an already-paired device
 
-Devices that have previously been paired show a **"Connect"** button when they are discovered on the network (i.e. Wireless Debugging is enabled on the device). No additional action on the device is needed. If the pairing is still valid the connection will succeed immediately.
+Devices that have previously been paired show a **"Connect"** button when they are discovered on the network (i.e. Wireless Debugging is enabled on the device). No additional action on the device is needed. If the pairing is still valid the connection will succeed immediately; if it fails, a dialog explains why and the button stays available to retry.
+
+Devices with Wireless Debugging on that this PC has never paired with show a disabled **"Not Paired"** button; hover it for how to pair. Connections made outside the extension (for example adb's own automatic reconnect, or `adb connect` in a terminal) show up in the list as well.
+
+#### Offline devices
+
+Devices that stop answering on the network, turn off Wireless Debugging, or whose ADB connection drops stay in the list greyed out as **"Offline"**, and become available again as soon as they reappear. The list is refreshed from scratch every time the tool window is shown, and nothing is tracked while it is hidden.
 
 #### Disconnect a device
 

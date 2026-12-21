@@ -39,10 +39,28 @@ public partial class AdbService(IAdbClient _adbClient, WirelessADBManagerCategor
         "no route", "network is", "unable to connect", "connection reset"
     ];
 
-    private static AdbFailureKind ClassifyResponseFailure(string message) =>
+    internal static AdbFailureKind ClassifyResponseFailure(string message) =>
         NetworkFailureKeywords.Any(keyword => message.Contains(keyword, StringComparison.OrdinalIgnoreCase))
             ? AdbFailureKind.NetworkUnreachable
             : AdbFailureKind.Rejected;
+
+    // Success is recognised by adb's own success wording rather than by guessing every way a
+    // failure can be phrased: anything else is a failure, classified by ClassifyResponseFailure.
+    internal static bool IsConnectSuccessResponse(string response) =>
+        response.StartsWith("connected to", StringComparison.OrdinalIgnoreCase) ||
+        response.StartsWith("already connected to", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsPairSuccessResponse(string response) =>
+        response.StartsWith("Successfully paired", StringComparison.OrdinalIgnoreCase);
+
+    // adb answers "error: no such device '<serial>'" when the transport is already gone, which
+    // for a disconnect means the goal is already reached.
+    internal static bool IsNoSuchDeviceResponse(string response) =>
+        response.Contains("no such device", StringComparison.OrdinalIgnoreCase);
+
+    // How long to wait for a freshly connected transport to come online (TLS handshake / auth).
+    const int ConnectOnlinePollAttempts = 10;
+    static readonly TimeSpan ConnectOnlinePollInterval = TimeSpan.FromMilliseconds(300);
     const string DefaultAdbPath = "C:\\Program Files (x86)\\Android\\android-sdk\\platform-tools\\adb.exe";
     const string AdbPathLocator = "android-sdk\\platform-tools";
     const string AdbExecutableName = "adb.exe";
@@ -96,20 +114,32 @@ public partial class AdbService(IAdbClient _adbClient, WirelessADBManagerCategor
 
         try
         {
-            var connectResponse = await _adbClient.ConnectAsync(ip, port, cancellationToken);
+            var connectResponse = (await _adbClient.ConnectAsync(ip, port, cancellationToken)).Trim();
 
-            if (connectResponse.Contains("failed", StringComparison.OrdinalIgnoreCase) ||
-                connectResponse.Contains("cannot", StringComparison.OrdinalIgnoreCase))
-            {
+            if (!IsConnectSuccessResponse(connectResponse))
                 return new AdbConnectResult(false, null, ClassifyResponseFailure(connectResponse), connectResponse);
+
+            // adb keeps dead transports listed as "offline", so only an online entry counts as
+            // connected. A new transport can take a moment to finish its handshake.
+            var serial = $"{ip}:{port}";
+            DeviceData? listed = null;
+            for (var attempt = 0; attempt < ConnectOnlinePollAttempts; attempt++)
+            {
+                var devices = await _adbClient.GetDevicesAsync(cancellationToken);
+                listed = devices.Where(d => d.Serial == serial).Cast<DeviceData?>().FirstOrDefault();
+                if (listed?.State == DeviceState.Online)
+                    return new AdbConnectResult(true, listed, AdbFailureKind.None, null);
+
+                await Task.Delay(ConnectOnlinePollInterval, cancellationToken);
             }
 
-            var devices = await _adbClient.GetDevicesAsync(cancellationToken);
-            var device = devices.FirstOrDefault(d => d.Serial == $"{ip}:{port}");
-
-            return device == default
-                ? new AdbConnectResult(false, null, AdbFailureKind.Unknown, "Device did not appear in the ADB device list after connecting.")
-                : new AdbConnectResult(true, device, AdbFailureKind.None, null);
+            return listed switch
+            {
+                null => new AdbConnectResult(false, null, AdbFailureKind.Unknown, "The device did not appear in adb's device list after connecting."),
+                { State: DeviceState.Unauthorized } => new AdbConnectResult(false, null, AdbFailureKind.Rejected, "The device didn't authorise this PC. Accept the USB debugging prompt on the phone, then try again."),
+                { State: DeviceState.Offline } => new AdbConnectResult(false, null, AdbFailureKind.NetworkUnreachable, "adb lists the device as offline."),
+                { } d => new AdbConnectResult(false, null, AdbFailureKind.Unknown, $"adb lists the device as '{d.State}'.")
+            };
         }
         catch (SocketException ex)
         {
@@ -169,7 +199,12 @@ public partial class AdbService(IAdbClient _adbClient, WirelessADBManagerCategor
             if (len > 0) await stream.ReadExactlyAsync(bodyBuf, cancellationToken);
             var response = Encoding.UTF8.GetString(bodyBuf);
 
-            return !response.StartsWith("error", StringComparison.OrdinalIgnoreCase);
+            return !response.StartsWith("error", StringComparison.OrdinalIgnoreCase) || IsNoSuchDeviceResponse(response);
+        }
+        catch (InvalidOperationException ex) when (IsNoSuchDeviceResponse(ex.Message))
+        {
+            // The transport is already gone, so the device is disconnected.
+            return true;
         }
         catch (Exception ex)
         {
@@ -184,13 +219,13 @@ public partial class AdbService(IAdbClient _adbClient, WirelessADBManagerCategor
 
         try
         {
-            var pairingResult = await _adbClient.PairAsync(ip, port, password, cancellationToken);
+            var pairingResult = (await _adbClient.PairAsync(ip, port, password, cancellationToken)).Trim();
 
-            // A "Failed" response can mean either a real rejection (e.g. wrong code) or an
-            // unreachable device — the wording tells them apart (see ClassifyResponseFailure).
-            return pairingResult.StartsWith("Failed", StringComparison.OrdinalIgnoreCase)
-                ? new AdbPairResult(false, ClassifyResponseFailure(pairingResult), pairingResult)
-                : new AdbPairResult(true, AdbFailureKind.None, null);
+            // Anything but adb's success wording is a failure, which can mean either a real
+            // rejection (e.g. wrong code) or an unreachable device — the wording tells them apart.
+            return IsPairSuccessResponse(pairingResult)
+                ? new AdbPairResult(true, AdbFailureKind.None, null)
+                : new AdbPairResult(false, ClassifyResponseFailure(pairingResult), pairingResult);
         }
         catch (SocketException ex)
         {
@@ -286,7 +321,7 @@ public partial class AdbService(IAdbClient _adbClient, WirelessADBManagerCategor
                 if (parts.Length < 2) continue;
                 var serial = parts[0].Trim();
                 var stateStr = parts[1].Trim();
-                devices.Add(new DeviceData { Serial = serial, State = stateStr == "device" ? DeviceState.Online : DeviceState.Offline });
+                devices.Add(new DeviceData { Serial = serial, State = ParseDeviceState(stateStr) });
             }
 
             yield return devices;
@@ -500,6 +535,20 @@ public partial class AdbService(IAdbClient _adbClient, WirelessADBManagerCategor
         var fullPath = Path.Combine(adbPath, AdbExecutableName);
         return File.Exists(fullPath) ? fullPath : null;
     }
+
+    internal static DeviceState ParseDeviceState(string state) => state switch
+    {
+        "device" => DeviceState.Online,
+        "offline" => DeviceState.Offline,
+        "unauthorized" => DeviceState.Unauthorized,
+        "authorizing" => DeviceState.Authorizing,
+        "connecting" => DeviceState.Connecting,
+        "bootloader" => DeviceState.BootLoader,
+        "recovery" => DeviceState.Recovery,
+        "sideload" => DeviceState.Sideload,
+        "no permissions" => DeviceState.NoPermissions,
+        _ => DeviceState.Unknown
+    };
 
     [GeneratedRegex(@"inet (\d+\.\d+\.\d+\.\d+)/")]
     private static partial Regex IpAddressRegex();
