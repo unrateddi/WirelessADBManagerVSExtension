@@ -11,8 +11,10 @@ public enum DeviceStates
     UsbTcpip,
     /// <summary>Device paired successfully but the subsequent ADB connect failed.</summary>
     ConnectionFailed,
-    /// <summary>Device is visible on the network but has never been paired and isn't currently offering a pairing code — no action is possible until the phone opens the pairing screen.</summary>
-    NotPaired
+    /// <summary>Device is visible on the network but isn't paired with this PC and isn't currently offering a pairing code — no action is possible until the phone scans the QR code or opens the pairing-code screen.</summary>
+    NotPaired,
+    /// <summary>Device was seen earlier in this session but is no longer reachable (connect service went away, it stopped answering, or adb lists its transport as offline).</summary>
+    Offline
 }
 
 public enum ConnectionType

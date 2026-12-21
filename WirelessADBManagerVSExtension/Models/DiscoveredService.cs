@@ -2,5 +2,6 @@
 
 internal record DiscoveredService(string Ip, int Port, string ServiceType)
 {
-    internal DateTime AnnouncementTime { get; } = DateTime.Now;
+    /// <summary>When the mDNS announcement was received (UTC), not when it was processed.</summary>
+    internal DateTime AnnouncementTimeUtc { get; } = DateTime.UtcNow;
 }

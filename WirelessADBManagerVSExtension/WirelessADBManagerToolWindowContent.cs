@@ -15,7 +15,8 @@ public class WirelessADBManagerToolWindowContent(WirelessADBManagerToolWindowDat
     {
         await base.ControlLoadedAsync(cancellationToken);
 
-        await _dataContext.DiscoverDevicesAsync();
+        // Discovery runs in the background while the window is visible (see WirelessADBManagerToolWindow).
+        _dataContext.Resume();
     }
 
     protected override void Dispose(bool disposing)
